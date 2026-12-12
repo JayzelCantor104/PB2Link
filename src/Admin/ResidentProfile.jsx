@@ -492,7 +492,7 @@ const DecisionDialog = ({ decision, resident, warnings, changes, presetItems, on
         });
         if (!ch.data.success) { setError(`The profile changes were not approved: ${ch.data.message || 'please try again'}. The account was not changed.`); return; }
       }
-      const body = { id: resident.resident_id, decision, remarks: decision === 'require_action' ? noteToSend : remarks, notify: tell || decision === 'approve' || decision === 'require_action' };
+      const body = { id: resident.resident_id, decision, remarks: decision === 'require_action' ? noteToSend : remarks, notify: tell || decision === 'approve' || decision === 'require_action' || decision === 'restore' };
       if (decision === 'require_action') body.fix_items = mode === 'online' ? items : [];
       const res = await axios.post(`${API_BASE}/admin_residents.php?action=status`, body);
       if (!res.data.success) { setError(res.data.message || 'Not saved.'); return; }
@@ -574,7 +574,7 @@ const DecisionDialog = ({ decision, resident, warnings, changes, presetItems, on
             <textarea rows={3} value={remarks} onChange={(e) => setRemarks(e.target.value)} placeholder={decision === 'require_action' && mode === 'online' ? 'e.g. The ID photo is blurry. Please upload a clearer photo of the front and back.' : cfg.remarks.placeholder} autoFocus />
           </label>
         )}
-        {decision === 'approve' || decision === 'require_action' ? (
+        {decision === 'approve' || decision === 'require_action' || decision === 'restore' ? (
           // The resident is waiting to hear the result: always told (the server sends it too).
           <p className="rp-muted"><i className="bi bi-bell" aria-hidden="true"></i> The resident will be told by their chosen channel (email if SMS can't go out).</p>
         ) : (
@@ -1312,11 +1312,15 @@ const ResidentProfile = ({ residentId, onClose, onChanged, onOpenResident, notif
           notify={notify}
           onClose={() => setReviewing(null)}
           onDone={(follow) => {
+            const accepted = reviewing.decision === 'accept';
             setReviewing(null);
             refresh();
             // A rejected check: ask the resident for a new one.
             if (follow && r.status === 'Active' && follow.category) setRequesting(follow.category);
             else if (follow && follow.item && r.status !== 'Archived') { setPresetItems([follow.item]); setDecision('require_action'); }
+            // An accepted check doesn't open the account by itself: offer the
+            // Approve dialog (it lists whatever still needs review; Cancel keeps it waiting).
+            else if (accepted && (r.status === 'Pending' || r.status === 'Action Required')) setDecision('approve');
           }}
         />
       )}

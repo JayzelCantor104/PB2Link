@@ -42,15 +42,28 @@ const PaymentSection = ({ info, value, onChange, onError, idPrefix = 'pay' }) =>
       const data = await res.json();
       const cur = valueRef.current;
       if (cur.receipt !== file) return; // another receipt was picked meanwhile
-      if (!data.success || !data.reference) {
-        setReceiptRead({ tone: 'warn', text: data.message || "We couldn't read the reference number. Please type it from your receipt." });
+      if (!data.success) {
+        setReceiptRead({ tone: 'warn', text: data.message || "We couldn't read the receipt. Please type the reference number, amount and date." });
         return;
       }
-      const patch = { reference: data.reference };
-      if (data.amount && cur.amount === '') patch.amount = data.amount;
-      if (data.date && cur.date === '') patch.date = data.date;
+      // The receipt is the source: every value read replaces what is in the
+      // field (a newly attached receipt replaces an earlier one's values).
+      const read = { reference: 'reference number', amount: 'amount', date: 'date' };
+      const patch = {};
+      Object.keys(read).forEach((k) => { if (data[k]) patch[k] = data[k]; });
+      const filled = Object.keys(patch).map((k) => read[k]);
+      const missing = Object.keys(read).filter((k) => !patch[k]).map((k) => read[k]);
+      if (!filled.length) {
+        setReceiptRead({ tone: 'warn', text: "We couldn't read the reference number, amount or date on this receipt. Please type them from your receipt." });
+        return;
+      }
       onChange({ ...cur, ...patch });
-      setReceiptRead({ tone: 'ok', text: `Filled in from your receipt${patch.amount || patch.date ? ' (reference number, amount and date)' : ''}. Please check that it matches.` });
+      const list = (a) => (a.length > 1 ? `${a.slice(0, -1).join(', ')} and ${a[a.length - 1]}` : a[0]);
+      setReceiptRead({
+        tone: missing.length ? 'warn' : 'ok',
+        text: `Filled in the ${list(filled)} from your receipt. Please check that ${filled.length > 1 ? 'they match' : 'it matches'}.`
+          + (missing.length ? ` We couldn't read the ${list(missing)}; please type ${missing.length > 1 ? 'them' : 'it'}.` : ''),
+      });
     } catch {
       setReceiptRead({ tone: 'warn', text: "We couldn't read the receipt right now. Please type the reference number." });
     }

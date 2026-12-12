@@ -781,9 +781,31 @@ try {
         if ($staff) {
             $response["resident_id"] = $new_resident_id;
             $response["control_num"] = $control_num;
+            // The account is active at once: tell the resident by their chosen
+            // channel (email if SMS can't go out), with how to set a password.
+            $hallNotice = null;
+            if ($hasEmail || $hasMobile) {
+                try {
+                    require_once __DIR__ . '/notify.php';
+                    $first = htmlspecialchars($fName !== '' ? mb_convert_case($fName, MB_CASE_TITLE, 'UTF-8') : 'Resident', ENT_QUOTES, 'UTF-8');
+                    $how = $hasEmail ? 'your email address' : 'your mobile number';
+                    $subject = 'Your PB2Link account is active';
+                    $body = "<p>Hi $first,</p><p>You were registered at the Barangay Pasong Buaya II hall, and your PB2Link account is active.</p>"
+                          . "<p>Your control number is <strong>" . htmlspecialchars($control_num, ENT_QUOTES, 'UTF-8') . "</strong>.</p>"
+                          . "<p>To use the website, open PB2Link, choose <strong>Forgot Password</strong> and enter $how to set your password.</p>";
+                    $sms = "PB2Link: Your Barangay Pasong Buaya II account is active. Control no. $control_num. To sign in, use Forgot Password to set your password.";
+                    $plain = strip_tags(str_replace(['</p>', '<br>'], "\n", $body));
+                    $hallNotice = pb2_notify_resident($conn, $user_id, $subject, pb2_mail_layout($subject, $body), $plain, $sms, 'account_status');
+                } catch (Throwable $notifyError) {
+                    error_log('register.php hall notice: ' . $notifyError->getMessage());
+                }
+            }
+            $toldBy = $hallNotice ? implode(' and ', array_keys(array_filter(['SMS' => $hallNotice['sms'], 'email' => $hallNotice['email']]))) : '';
+            $response["notified"] = $hallNotice;
             $response["message"] = "Registered and active. Control number: $control_num."
                 . ($hasEmail || $hasMobile
-                    ? " To use the website, the resident sets a password with Forgot Password using their " . ($hasEmail ? 'email address' : 'mobile number') . "."
+                    ? ($toldBy !== '' ? " The resident was told by $toldBy." : ' The notice could not be sent; tell the resident directly.')
+                      . " To use the website, the resident sets a password with Forgot Password using their " . ($hasEmail ? 'email address' : 'mobile number') . "."
                     : " With no email or mobile number, they are served at the hall; staff can file walk-in requests for them.");
             ob_end_clean();
             echo json_encode($response);

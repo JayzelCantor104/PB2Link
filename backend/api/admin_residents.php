@@ -897,9 +897,9 @@ if ($action === 'cancel_change_request') {
 if ($action === 'status') {
     $decision = (string)($in['decision'] ?? '');
     $remarks = trim((string)($in['remarks'] ?? ''));
-    // Approving or asking for a fix always tells the resident: they are waiting to
-    // hear that the check is done (archive and restore stay optional).
-    $notify = !empty($in['notify']) || in_array($decision, ['approve', 'require_action'], true);
+    // Every way an account becomes Active (approve, restore), and asking for a
+    // fix, always tells the resident by their chosen channel; archive stays optional.
+    $notify = !empty($in['notify']) || in_array($decision, ['approve', 'require_action', 'restore'], true);
     $from = (string)$r['status'];
     $rules = [
         'approve'        => ['to' => 'Active', 'from' => ['Pending', 'Action Required']],
